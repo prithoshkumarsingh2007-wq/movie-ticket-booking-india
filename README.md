@@ -6,6 +6,7 @@ A complete online movie ticket booking system for **every location in India** �
 
 ## ✨ Features
 
+- **Login first (v2)** — opening the site shows a Sign in / Create account screen before anything else; see [Login & Accounts](#-login--accounts) below
 - **All-India location selector** — searchable list of 76 cities grouped by state/UT (Madurai, Chennai, Bengaluru, Hyderabad, Mumbai, Delhi, Kolkata, Pune, Kochi and many more)
 - **12 movies** in Tamil, Hindi, Telugu, Malayalam, Kannada & English with ratings, duration, genre and language filter + search
 - **Theatres & showtimes** — PVR, INOX, Cinepolis and local theatres generated for the selected city, next 7 days, 5 showtimes a day
@@ -15,6 +16,15 @@ A complete online movie ticket booking system for **every location in India** �
 - **Digital ticket** — booking ID + QR-style code with movie, theatre, date, time, seats and total
 - **My Bookings** — saved in `localStorage`, view tickets, cancel booking (seats are released)
 - **Offers section**, mobile-first responsive design, no external dependencies (Google Fonts with system fallback)
+
+## 🔐 Login & Accounts
+
+- **Login first:** with no active session, the site opens on the CineBook India login screen — **Sign in** / **Create account** tabs, name (when creating), email or username, password with Show/Hide, and **Remember me**.
+- **Sessions:** Remember me keeps you signed in for **30 days**; without it, the session lasts **12 hours**. **Log out** is in the header, next to your name greeting.
+- **Password safety:** passwords are never stored in plain text — only a per-account salted SHA-256 hash (`SHA-256(salt + password)`, via Web Crypto) is saved.
+- **Per-account privacy:** bookings and your selected city are stored per account, so **My Bookings** only ever shows your own tickets. The booking form is prefilled with your account name and email.
+- **Migration:** the first account created on a device inherits any bookings/city saved before login existed, and the old shared copies are then cleared — nothing is lost, and later accounts start fresh.
+- **Honest note:** accounts are saved **on this device/browser only** (`localStorage`) — there is no server sync yet, so signing in on another phone/browser will not show the same account or bookings.
 
 ## 🛠 Tech Stack
 
@@ -86,7 +96,7 @@ No billing or payment method is needed for either free tier.
 
 ## 📝 Notes
 
-- Bookings are stored in the browser (`localStorage`) in the frontend and in memory in the backend demo API — restarting the backend clears its bookings.
+- Accounts, sessions and bookings are stored in the browser (`localStorage`/`sessionStorage`) in the frontend, isolated per account and in memory in the backend demo API — restarting the backend clears its bookings.
 - Seat availability is generated deterministically per show, plus real user bookings/cancellations on the same device.
 - Payment is a **mock checkout** for demonstration only.
 
