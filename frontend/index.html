@@ -67,6 +67,19 @@ footer{border-top:1px solid var(--border);padding:26px 16px;text-align:center;co
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#14532d;color:#dcfce7;padding:13px 22px;border-radius:999px;font-weight:700;z-index:200}
 .empty{text-align:center;color:var(--muted);padding:44px 10px}
 .back{background:none;border:none;color:var(--gold);font-weight:700;font-size:15px;padding:6px 0}
+.greeting{font-weight:700;color:var(--gold);padding:8px 4px}
+.loginwrap{min-height:calc(100vh - 130px);display:flex;align-items:center;justify-content:center;padding:34px 16px;background:radial-gradient(circle at 20% 10%,#7f1d1d 0,transparent 38%),radial-gradient(circle at 85% 90%,#4c1d95 0,transparent 42%),var(--bg)}
+.logincard{width:100%;max-width:440px;background:var(--card);border:1px solid var(--border);border-radius:22px;padding:30px 26px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.loginlogo{text-align:center;font-size:34px;font-weight:800}.loginlogo span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.loginsub{text-align:center;color:var(--muted);margin:8px 0 22px}
+.tabs{display:flex;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:4px;margin-bottom:8px}
+.tabs button{flex:1;background:none;border:none;color:var(--muted);font-weight:700;padding:11px;border-radius:10px}
+.tabs button.active{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff}
+.pwwrap{position:relative}.pwwrap input{padding-right:74px}
+.showpw{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px}
+.remember{display:flex;align-items:center;gap:9px;margin:16px 0;color:var(--muted);font-size:14px;cursor:pointer}
+.devicenote{text-align:center;color:var(--muted);font-size:12px;margin-top:16px;line-height:1.5}
+.version{text-align:center;color:var(--muted);font-size:12px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -74,11 +87,13 @@ footer{border-top:1px solid var(--border);padding:26px 16px;text-align:center;co
 <div class="logo">🎬 <span>CineBook</span> India</div>
 <button class="citybtn" id="cityBtn" onclick="openCityPicker()">📍 Madurai ▾</button>
 <div class="spacer"></div>
-<button class="navbtn" onclick="showHome()">Movies</button>
-<button class="navbtn" onclick="showBookings()">My Bookings</button>
+<span class="greeting" id="greeting" style="display:none"></span>
+<button class="navbtn" id="navMovies" onclick="showHome()">Movies</button>
+<button class="navbtn" id="navBookings" onclick="showBookings()">My Bookings</button>
+<button class="navbtn" id="logoutBtn" onclick="logout()" style="display:none">Log out</button>
 </div></header>
 <div id="app"></div>
-<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳</footer>
+<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳 • <span>v2</span></footer>
 <div id="modal"></div>
 <script>
 "use strict";
@@ -105,13 +120,135 @@ function theatresFor(city){return[
 {name:"Cinepolis, "+city+" Grand Mall",screen:"Screen 2",extra:90},
 {name:"Sri Murugan Cinemas, "+city,screen:"Main Screen",extra:0}];}
 
-/* ============ STATE ============ */
-let state={city:localStorage.getItem("cinebook_city")||"Madurai",lang:"All",query:"",movie:null,date:null,theatre:null,time:null,seats:[]};
+/* ============ STATE & ACCOUNTS (login first) ============ */
+const ACCOUNTS_KEY="cinebook_accounts_v1",SESSION_KEY="cinebook_session_v1";
+const LEGACY_BOOKINGS_KEY="cinebook_bookings",LEGACY_CITY_KEY="cinebook_city";
+let currentAccount=null,authMode="signin";
+let state={city:"Madurai",lang:"All",query:"",movie:null,date:null,theatre:null,time:null,seats:[]};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₹"+Number(n).toLocaleString("en-IN");
-function getBookings(){try{return JSON.parse(localStorage.getItem("cinebook_bookings")||"[]")}catch(e){return[]}}
-function saveBookings(b){localStorage.setItem("cinebook_bookings",JSON.stringify(b))}
+function loadAccounts(){try{const a=JSON.parse(localStorage.getItem(ACCOUNTS_KEY)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
+function saveAccounts(a){localStorage.setItem(ACCOUNTS_KEY,JSON.stringify(a))}
+function normalizeId(id){return String(id||"").trim().toLowerCase()}
+function bookingsKey(){return currentAccount?"cinebook_bookings:"+currentAccount.id:null}
+function cityKey(){return currentAccount?"cinebook_city:"+currentAccount.id:null}
+function getBookings(){const k=bookingsKey();if(!k)return[];try{return JSON.parse(localStorage.getItem(k)||"[]")}catch(e){return[]}}
+function saveBookings(b){const k=bookingsKey();if(k)localStorage.setItem(k,JSON.stringify(b))}
+function randomHex(bytes){const a=new Uint8Array(bytes);crypto.getRandomValues(a);return Array.from(a,x=>x.toString(16).padStart(2,"0")).join("")}
+async function hashPassword(salt,password){
+  const data=new TextEncoder().encode(salt+password);
+  const digest=await crypto.subtle.digest("SHA-256",data);
+  return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+}
+function setSession(account,remember){
+  const session={accountId:account.id,expiresAt:Date.now()+(remember?30*24*60*60*1000:12*60*60*1000)};
+  localStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(SESSION_KEY);
+  (remember?localStorage:sessionStorage).setItem(SESSION_KEY,JSON.stringify(session));
+}
+function restoreSession(){
+  for(const store of [localStorage,sessionStorage]){
+    try{
+      const raw=store.getItem(SESSION_KEY);if(!raw)continue;
+      const session=JSON.parse(raw);
+      if(!session||!session.accountId||!session.expiresAt||Date.now()>session.expiresAt){store.removeItem(SESSION_KEY);continue}
+      const account=loadAccounts().find(a=>a.id===session.accountId);
+      if(account)return account;
+      store.removeItem(SESSION_KEY);
+    }catch(e){store.removeItem(SESSION_KEY)}
+  }
+  return null;
+}
+function migrateLegacyData(account){
+  let legacyBookings=[];try{legacyBookings=JSON.parse(localStorage.getItem(LEGACY_BOOKINGS_KEY)||"[]")}catch(e){}
+  if(Array.isArray(legacyBookings)&&legacyBookings.length)
+    localStorage.setItem("cinebook_bookings:"+account.id,JSON.stringify(legacyBookings));
+  const legacyCity=localStorage.getItem(LEGACY_CITY_KEY);
+  if(legacyCity)localStorage.setItem("cinebook_city:"+account.id,legacyCity);
+  localStorage.removeItem(LEGACY_BOOKINGS_KEY);localStorage.removeItem(LEGACY_CITY_KEY);
+}
+async function createAccount(name,id,password,remember){
+  name=String(name||"").trim();const loginId=normalizeId(id);password=String(password||"");
+  if(!name||!loginId||!password)return{ok:false,error:"Please fill in all fields."};
+  if(password.length<6)return{ok:false,error:"Password must be at least 6 characters."};
+  const accounts=loadAccounts();
+  if(accounts.some(a=>a.loginId===loginId))return{ok:false,error:"An account with this email/username already exists. Please sign in."};
+  const isFirst=accounts.length===0,salt=randomHex(16);
+  const account={id:"u"+Date.now().toString(36)+randomHex(4),name,loginId,salt,hash:await hashPassword(salt,password),createdAt:new Date().toISOString()};
+  accounts.push(account);saveAccounts(accounts);
+  if(isFirst)migrateLegacyData(account);
+  setSession(account,!!remember);return{ok:true,account};
+}
+async function signIn(id,password,remember){
+  const loginId=normalizeId(id);password=String(password||"");
+  if(!loginId||!password)return{ok:false,error:"Please fill in all fields."};
+  const account=loadAccounts().find(a=>a.loginId===loginId);
+  if(!account)return{ok:false,error:"No account found with this email/username. Please create an account."};
+  if(await hashPassword(account.salt,password)!==account.hash)return{ok:false,error:"Incorrect password. Please try again."};
+  setSession(account,!!remember);return{ok:true,account};
+}
+function applyAccount(account){
+  currentAccount=account;
+  state.city=localStorage.getItem(cityKey())||"Madurai";
+  state.movie=null;state.seats=[];state.query="";state.lang="All";
+  updateHeader();
+}
+function updateHeader(){
+  const loggedIn=!!currentAccount;
+  $("cityBtn").style.display=loggedIn?"":"none";
+  $("navMovies").style.display=loggedIn?"":"none";
+  $("navBookings").style.display=loggedIn?"":"none";
+  $("logoutBtn").style.display=loggedIn?"":"none";
+  $("greeting").style.display=loggedIn?"":"none";
+  if(loggedIn){
+    $("greeting").textContent="👋 Hi, "+currentAccount.name;
+    $("cityBtn").textContent="📍 "+state.city+" ▾";
+  }
+}
+function requireLogin(){if(currentAccount)return true;renderLogin();return false}
+function logout(){
+  localStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(SESSION_KEY);
+  currentAccount=null;state.movie=null;state.seats=[];closeModal();updateHeader();renderLogin();
+  toast("Logged out. See you soon!");
+}
+function setAuthMode(mode){authMode=mode;renderLogin()}
+function togglePassword(){
+  const input=$("authPassword"),btn=$("togglePw");if(!input)return;
+  const show=input.type==="password";input.type=show?"text":"password";if(btn)btn.textContent=show?"Hide":"Show";
+}
+function renderLogin(){
+  const create=authMode==="create";
+  $("app").innerHTML='<main class="loginwrap"><section class="logincard">'
+  +'<div class="loginlogo">🎬 <span>CineBook</span> India</div>'
+  +'<p class="loginsub">'+(create?"Create your account to book movie tickets across India.":"Welcome back! Log in to book movie tickets across India.")+'</p>'
+  +'<div class="tabs"><button class="'+(!create?"active":"")+'" onclick="setAuthMode(\'signin\')">Sign in</button>'
+  +'<button class="'+(create?"active":"")+'" onclick="setAuthMode(\'create\')">Create account</button></div>'
+  +(create?'<label class="f">Your name</label><input class="f" id="authName" placeholder="e.g. Prithosh Kumar" autocomplete="name">':"")
+  +'<label class="f">Email or username</label><input class="f" id="authId" placeholder="you@example.com" autocomplete="username">'
+  +'<label class="f">Password</label><div class="pwwrap"><input class="f" id="authPassword" type="password" placeholder="Minimum 6 characters" autocomplete="'+(create?"new-password":"current-password")+'">'
+  +'<button type="button" class="showpw" id="togglePw" onclick="togglePassword()">Show</button></div>'
+  +'<label class="remember"><input type="checkbox" id="authRemember" checked> Remember me for 30 days</label>'
+  +'<div class="err" id="authErr"></div>'
+  +'<button class="btn" id="authBtn" onclick="submitAuth()">'+(create?"Create account":"Sign in")+'</button>'
+  +'<p class="devicenote">🔒 Your account is saved on this device/browser only. Your bookings are private to your account on this device.</p>'
+  +'<div class="version">CineBook India v2</div>'
+  +'</section></main>';
+  window.scrollTo(0,0);
+  setTimeout(()=>{const i=$(create?"authName":"authId");if(i)i.focus()},50);
+}
+async function submitAuth(){
+  const err=$("authErr"),btn=$("authBtn");
+  const id=$("authId").value,password=$("authPassword").value,remember=$("authRemember").checked;
+  if(btn)btn.disabled=true;
+  try{
+    const result=authMode==="create"
+      ?await createAccount($("authName").value,id,password,remember)
+      :await signIn(id,password,remember);
+    if(!result.ok){err.textContent=result.error;if(btn)btn.disabled=false;return}
+    applyAccount(result.account);showHome();
+    toast(authMode==="create"?"Account created. Welcome, "+result.account.name+"!":"Welcome back, "+result.account.name+"!");
+  }catch(e){err.textContent="Something went wrong. Please try again.";if(btn)btn.disabled=false}
+}
 function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 function fmtDur(m){return Math.floor(m/60)+"h "+(m%60)+"m"}
 function nextDays(n){const out=[];for(let i=0;i<n;i++){const d=new Date();d.setDate(d.getDate()+i);out.push(d)}return out}
@@ -134,7 +271,7 @@ function totals(seats,theatre){
 }
 
 /* ============ CITY PICKER ============ */
-function openCityPicker(){
+function openCityPicker(){if(!requireLogin())return;
   $("modal").innerHTML='<div class="modal" onclick="if(event.target===this)closeModal()"><div class="modalbox">'
   +'<h2>Select your city</h2><p class="meta">'+CITIES.length+' cities across India</p>'
   +'<input class="f" id="citySearch" placeholder="Search city or state..." oninput="renderCities(this.value)">'
@@ -152,10 +289,10 @@ function renderCities(q){
   $("cityList").innerHTML=html||'<div class="empty">No city found. Try another search.</div>';
 }
 function closeModal(){$("modal").innerHTML=""}
-function selectCity(city){state.city=city;localStorage.setItem("cinebook_city",city);$("cityBtn").textContent="📍 "+city+" ▾";closeModal();showHome();toast("City set to "+city)}
+function selectCity(city){if(!requireLogin())return;state.city=city;localStorage.setItem(cityKey(),city);$("cityBtn").textContent="📍 "+city+" ▾";closeModal();showHome();toast("City set to "+city)}
 
 /* ============ HOME ============ */
-function showHome(){
+function showHome(){if(!requireLogin())return;
   state.movie=null;state.seats=[];
   const list=MOVIES.filter(m=>(state.lang==="All"||m.language===state.lang)&&(m.title.toLowerCase().includes(state.query)||m.genre.toLowerCase().includes(state.query)));
   $("app").innerHTML=
@@ -181,7 +318,7 @@ function movieCard(m){
 }
 
 /* ============ MOVIE / SHOWTIMES ============ */
-function openMovie(id){
+function openMovie(id){if(!requireLogin())return;
   state.movie=MOVIES.find(m=>m.id===id);state.date=nextDays(7)[0];state.seats=[];renderShows();
 }
 function renderShows(){
@@ -241,9 +378,9 @@ function openCheckout(){
   const t=totals(state.seats,state.theatre);
   $("app").innerHTML='<div class="wrap"><button class="back" onclick="renderSeats()">← Back to seats</button>'
   +'<div class="panel"><h2>Checkout</h2><p class="meta">'+esc(state.movie.title)+' • '+esc(state.theatre.name)+'<br>'+dateLabel(state.date)+' • '+state.time+' • Seats: '+state.seats.slice().sort().join(", ")+'</p>'
-  +'<label class="f">Full name</label><input class="f" id="bkName" placeholder="e.g. Prithosh Kumar" autocomplete="name">'
+  +'<label class="f">Full name</label><input class="f" id="bkName" placeholder="e.g. Prithosh Kumar" autocomplete="name" value="'+esc(currentAccount?currentAccount.name:"")+'">'
   +'<label class="f">Mobile number (10 digits)</label><input class="f" id="bkPhone" placeholder="9876543210" inputmode="numeric" maxlength="10" autocomplete="tel">'
-  +'<label class="f">Email</label><input class="f" id="bkEmail" placeholder="you@example.com" autocomplete="email">'
+  +'<label class="f">Email</label><input class="f" id="bkEmail" placeholder="you@example.com" autocomplete="email" value="'+esc(currentAccount&&currentAccount.loginId.includes("@")?currentAccount.loginId:"")+'">'
   +'<label class="f">Payment method (demo — no real payment)</label><div class="pay">'
   +'<label><input type="radio" name="pay" value="UPI" checked onchange="payExtra()"> UPI</label>'
   +'<label><input type="radio" name="pay" value="Card" onchange="payExtra()"> Card</label>'
@@ -305,7 +442,7 @@ function showTicket(b){
   +'<button class="btn ghost" style="flex:1" onclick="showHome()">Book Another Movie</button></div></div>';
   drawQR(b.id);window.scrollTo(0,0);
 }
-function showBookings(){
+function showBookings(){if(!requireLogin())return;
   const list=getBookings();
   $("app").innerHTML='<div class="wrap"><h2 class="sec">My Bookings</h2>'
   +(list.length?list.map(b=>ticketHTML(b)
@@ -321,8 +458,11 @@ function cancelBooking(id){
 }
 
 /* ============ INIT ============ */
-$("cityBtn").textContent="📍 "+state.city+" ▾";
-showHome();
+(function init(){
+  const account=restoreSession();
+  if(account){applyAccount(account);showHome()}
+  else{updateHeader();renderLogin()}
+})();
 </script>
 </body>
 </html>
