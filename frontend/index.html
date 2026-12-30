@@ -64,6 +64,11 @@ input.f{width:100%;background:var(--card2);border:1px solid var(--border);border
 .citygrid button{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px;text-align:left;font-weight:600}
 .statehead{color:var(--gold);font-weight:700;margin-top:16px}
 footer{border-top:1px solid var(--border);padding:26px 16px;text-align:center;color:var(--muted);font-size:14px}
+.backend-status{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.backend-status .dot{width:9px;height:9px;border-radius:50%;background:#f59e0b;display:inline-block;flex:none}
+.backend-status.connected{color:#22c55e}.backend-status.connected .dot{background:#22c55e}
+.login-backend{text-align:center;margin-top:10px}
+
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#14532d;color:#dcfce7;padding:13px 22px;border-radius:999px;font-weight:700;z-index:200}
 .empty{text-align:center;color:var(--muted);padding:44px 10px}
 .back{background:none;border:none;color:var(--gold);font-weight:700;font-size:15px;padding:6px 0}
@@ -93,10 +98,76 @@ footer{border-top:1px solid var(--border);padding:26px 16px;text-align:center;co
 <button class="navbtn" id="logoutBtn" onclick="logout()" style="display:none">Log out</button>
 </div></header>
 <div id="app"></div>
-<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳 • <span>v2</span></footer>
+<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳 • <span>v3</span><br><span class="backend-status" data-backend-status><span class="dot"></span><span data-backend-text>Backend waking up…</span></span></footer>
 <div id="modal"></div>
 <script>
 "use strict";
+const API_BASE = "https://cinebook-india-api.onrender.com";
+let backendConnected=false;
+function setBackendStatus(connected){
+  backendConnected=!!connected;
+  document.querySelectorAll("[data-backend-status]").forEach(el=>{
+    el.classList.toggle("connected",backendConnected);
+    const t=el.querySelector("[data-backend-text]");
+    if(t)t.textContent=backendConnected?"Backend connected ✓":"Backend waking up…";
+  });
+}
+function backendStatusHTML(extraClass){
+  return '<span class="backend-status'+(backendConnected?" connected":"")+(extraClass?" "+extraClass:"")+'" data-backend-status><span class="dot"></span><span data-backend-text>'+(backendConnected?"Backend connected ✓":"Backend waking up…")+'</span></span>';
+}
+async function fetchWithTimeout(url,options,timeoutMs){
+  const controller=("AbortController" in window)?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),timeoutMs):null;
+  try{
+    return await fetch(url,Object.assign({},options||{},controller?{signal:controller.signal}:{}));
+  }finally{if(timer)clearTimeout(timer)}
+}
+async function checkBackend(attempt){
+  attempt=attempt||0;
+  if(!backendConnected)setBackendStatus(false);
+  try{
+    const res=await fetchWithTimeout(API_BASE+"/health",{method:"GET"},15000);
+    if(!res.ok)throw new Error("health "+res.status);
+    const data=await res.json().catch(()=>null);
+    if(data&&data.ok===false)throw new Error("health not ok");
+    setBackendStatus(true);
+    return true;
+  }catch(e){
+    setBackendStatus(false);
+    if(attempt<1){
+      // Retry once — Render free backend may be waking up. Never blocks login/booking.
+      setTimeout(()=>{checkBackend(attempt+1)},3000);
+    }
+    return false;
+  }
+}
+async function syncBookingToBackend(booking){
+  const key=bookingsKey();
+  try{
+    const res=await fetchWithTimeout(API_BASE+"/api/bookings",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        localId:booking.id,name:booking.name,phone:booking.phone,email:booking.email,
+        city:booking.city,movie:booking.movie,language:booking.language,
+        theatre:booking.theatre,screen:booking.screen,date:booking.date,time:booking.time,
+        seats:booking.seats,total:booking.total,payment:booking.payment
+      })
+    },8000);
+    if(!res.ok)return;
+    const data=await res.json().catch(()=>null);
+    const serverId=data&&((data.booking&&data.booking.id)||data.id||data.bookingId);
+    if(serverId&&key){
+      try{
+        const all=JSON.parse(localStorage.getItem(key)||"[]");
+        const found=all.find(b=>b.id===booking.id);
+        if(found){found.serverId=serverId;localStorage.setItem(key,JSON.stringify(all));booking.serverId=serverId}
+      }catch(e){}
+      setBackendStatus(true);
+    }
+  }catch(e){/* Best effort only — local ticket already created. */}
+}
+
 const CITIES=[["Madurai","Tamil Nadu"],["Chennai","Tamil Nadu"],["Coimbatore","Tamil Nadu"],["Trichy","Tamil Nadu"],["Salem","Tamil Nadu"],["Tirunelveli","Tamil Nadu"],["Bengaluru","Karnataka"],["Mysuru","Karnataka"],["Mangaluru","Karnataka"],["Hubballi","Karnataka"],["Hyderabad","Telangana"],["Warangal","Telangana"],["Visakhapatnam","Andhra Pradesh"],["Vijayawada","Andhra Pradesh"],["Guntur","Andhra Pradesh"],["Tirupati","Andhra Pradesh"],["Kochi","Kerala"],["Thiruvananthapuram","Kerala"],["Kozhikode","Kerala"],["Thrissur","Kerala"],["Mumbai","Maharashtra"],["Pune","Maharashtra"],["Nagpur","Maharashtra"],["Nashik","Maharashtra"],["Thane","Maharashtra"],["Delhi","Delhi"],["Gurugram","Haryana"],["Noida","Uttar Pradesh"],["Lucknow","Uttar Pradesh"],["Kanpur","Uttar Pradesh"],["Agra","Uttar Pradesh"],["Varanasi","Uttar Pradesh"],["Meerut","Uttar Pradesh"],["Kolkata","West Bengal"],["Siliguri","West Bengal"],["Howrah","West Bengal"],["Ahmedabad","Gujarat"],["Surat","Gujarat"],["Vadodara","Gujarat"],["Rajkot","Gujarat"],["Jaipur","Rajasthan"],["Udaipur","Rajasthan"],["Jodhpur","Rajasthan"],["Kota","Rajasthan"],["Indore","Madhya Pradesh"],["Bhopal","Madhya Pradesh"],["Jabalpur","Madhya Pradesh"],["Patna","Bihar"],["Gaya","Bihar"],["Ranchi","Jharkhand"],["Jamshedpur","Jharkhand"],["Dhanbad","Jharkhand"],["Bhubaneswar","Odisha"],["Cuttack","Odisha"],["Guwahati","Assam"],["Dibrugarh","Assam"],["Chandigarh","Chandigarh"],["Ludhiana","Punjab"],["Amritsar","Punjab"],["Jalandhar","Punjab"],["Dehradun","Uttarakhand"],["Shimla","Himachal Pradesh"],["Srinagar","Jammu & Kashmir"],["Jammu","Jammu & Kashmir"],["Raipur","Chhattisgarh"],["Panaji","Goa"],["Vasco da Gama","Goa"],["Puducherry","Puducherry"],["Imphal","Manipur"],["Shillong","Meghalaya"],["Aizawl","Mizoram"],["Kohima","Nagaland"],["Agartala","Tripura"],["Itanagar","Arunachal Pradesh"],["Gangtok","Sikkim"],["Port Blair","Andaman & Nicobar"]];
 const MOVIES=[
 {id:"m1",title:"Veera: The Last Warrior",language:"Tamil",genre:"Action",duration:148,rating:8.7,cert:"UA",grad:"linear-gradient(135deg,#7f1d1d,#dc2626)",desc:"A fearless warrior rises to protect his village from a ruthless empire."},
@@ -231,7 +302,8 @@ function renderLogin(){
   +'<div class="err" id="authErr"></div>'
   +'<button class="btn" id="authBtn" onclick="submitAuth()">'+(create?"Create account":"Sign in")+'</button>'
   +'<p class="devicenote">🔒 Your account is saved on this device/browser only. Your bookings are private to your account on this device.</p>'
-  +'<div class="version">CineBook India v2</div>'
+  +'<div class="version">CineBook India v3</div>'
+  +'<div class="login-backend">'+backendStatusHTML()+'</div>'
   +'</section></main>';
   window.scrollTo(0,0);
   setTimeout(()=>{const i=$(create?"authName":"authId");if(i)i.focus()},50);
@@ -414,6 +486,7 @@ function confirmBooking(){
     seats:state.seats.slice().sort(),total:t.total,payment:pay,status:"CONFIRMED",createdAt:new Date().toISOString()};
   const all=getBookings();all.unshift(booking);saveBookings(all);
   showTicket(booking);toast("Booking confirmed!");
+  syncBookingToBackend(booking);
 }
 
 /* ============ TICKET / MY BOOKINGS ============ */
@@ -462,6 +535,7 @@ function cancelBooking(id){
   const account=restoreSession();
   if(account){applyAccount(account);showHome()}
   else{updateHeader();renderLogin()}
+  setTimeout(()=>{checkBackend()},0);
 })();
 </script>
 </body>
