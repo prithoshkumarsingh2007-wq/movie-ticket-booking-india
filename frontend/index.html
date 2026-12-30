@@ -98,7 +98,7 @@ footer{border-top:1px solid var(--border);padding:26px 16px;text-align:center;co
 <button class="navbtn" id="logoutBtn" onclick="logout()" style="display:none">Log out</button>
 </div></header>
 <div id="app"></div>
-<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳 • <span>v5</span><br><span class="backend-status" data-backend-status><span class="dot"></span><span data-backend-text>Backend waking up…</span></span></footer>
+<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳 • <span>v6</span><br><span class="backend-status" data-backend-status><span class="dot"></span><span data-backend-text>Backend waking up…</span></span></footer>
 <div id="modal"></div>
 <script>
 "use strict";
@@ -302,7 +302,7 @@ function renderLogin(){
   +'<div class="err" id="authErr"></div>'
   +'<button class="btn" id="authBtn" onclick="submitAuth()">'+(create?"Create account":"Sign in")+'</button>'
   +'<p class="devicenote">🔒 Your account is saved on this device/browser only. Your bookings are private to your account on this device.</p>'
-  +'<div class="version">CineBook India v5</div>'
+  +'<div class="version">CineBook India v6</div>'
   +'<div class="login-backend">'+backendStatusHTML()+'</div>'
   +'</section></main>';
   window.scrollTo(0,0);
@@ -535,9 +535,9 @@ function cancelBooking(id){
   if("scrollRestoration" in history)history.scrollRestoration="manual";
   state.query="";state.lang="All";state.movie=null;state.seats=[];state.date=null;state.theatre=null;state.time=null;
   window.scrollTo(0,0);
-  const account=restoreSession();
-  if(account){applyAccount(account);showHome()}
-  else{updateHeader();renderLogin()}
+  // Refresh always goes back to the login screen (as requested)
+  localStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(SESSION_KEY);
+  currentAccount=null;updateHeader();renderLogin();
   setTimeout(()=>{checkBackend()},0);
 })();
 </script>
