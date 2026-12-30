@@ -98,7 +98,7 @@ footer{border-top:1px solid var(--border);padding:26px 16px;text-align:center;co
 <button class="navbtn" id="logoutBtn" onclick="logout()" style="display:none">Log out</button>
 </div></header>
 <div id="app"></div>
-<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳 • <span>v3</span><br><span class="backend-status" data-backend-status><span class="dot"></span><span data-backend-text>Backend waking up…</span></span></footer>
+<footer>CineBook India — Demo project for learning. No real tickets, theatres or payments. Made in India 🇮🇳 • <span>v4</span><br><span class="backend-status" data-backend-status><span class="dot"></span><span data-backend-text>Backend waking up…</span></span></footer>
 <div id="modal"></div>
 <script>
 "use strict";
@@ -294,7 +294,7 @@ function renderLogin(){
   +'<p class="loginsub">'+(create?"Create your account to book movie tickets across India.":"Welcome back! Log in to book movie tickets across India.")+'</p>'
   +'<div class="tabs"><button class="'+(!create?"active":"")+'" onclick="setAuthMode(\'signin\')">Sign in</button>'
   +'<button class="'+(create?"active":"")+'" onclick="setAuthMode(\'create\')">Create account</button></div>'
-  +(create?'<label class="f">Your name</label><input class="f" id="authName" placeholder="e.g. Prithosh Kumar" autocomplete="name">':"")
+  +(create?'<label class="f">Your name</label><input class="f" id="authName" placeholder="Enter your name" autocomplete="name">':"")
   +'<label class="f">Email or username</label><input class="f" id="authId" placeholder="you@example.com" autocomplete="username">'
   +'<label class="f">Password</label><div class="pwwrap"><input class="f" id="authPassword" type="password" placeholder="Minimum 6 characters" autocomplete="'+(create?"new-password":"current-password")+'">'
   +'<button type="button" class="showpw" id="togglePw" onclick="togglePassword()">Show</button></div>'
@@ -302,7 +302,7 @@ function renderLogin(){
   +'<div class="err" id="authErr"></div>'
   +'<button class="btn" id="authBtn" onclick="submitAuth()">'+(create?"Create account":"Sign in")+'</button>'
   +'<p class="devicenote">🔒 Your account is saved on this device/browser only. Your bookings are private to your account on this device.</p>'
-  +'<div class="version">CineBook India v3</div>'
+  +'<div class="version">CineBook India v4</div>'
   +'<div class="login-backend">'+backendStatusHTML()+'</div>'
   +'</section></main>';
   window.scrollTo(0,0);
@@ -450,7 +450,7 @@ function openCheckout(){
   const t=totals(state.seats,state.theatre);
   $("app").innerHTML='<div class="wrap"><button class="back" onclick="renderSeats()">← Back to seats</button>'
   +'<div class="panel"><h2>Checkout</h2><p class="meta">'+esc(state.movie.title)+' • '+esc(state.theatre.name)+'<br>'+dateLabel(state.date)+' • '+state.time+' • Seats: '+state.seats.slice().sort().join(", ")+'</p>'
-  +'<label class="f">Full name</label><input class="f" id="bkName" placeholder="e.g. Prithosh Kumar" autocomplete="name" value="'+esc(currentAccount?currentAccount.name:"")+'">'
+  +'<label class="f">Full name</label><input class="f" id="bkName" placeholder="Enter your name" autocomplete="name" value="'+esc(currentAccount?currentAccount.name:"")+'">'
   +'<label class="f">Mobile number (10 digits)</label><input class="f" id="bkPhone" placeholder="9876543210" inputmode="numeric" maxlength="10" autocomplete="tel">'
   +'<label class="f">Email</label><input class="f" id="bkEmail" placeholder="you@example.com" autocomplete="email" value="'+esc(currentAccount&&currentAccount.loginId.includes("@")?currentAccount.loginId:"")+'">'
   +'<label class="f">Payment method (demo — no real payment)</label><div class="pay">'
